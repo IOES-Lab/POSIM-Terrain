@@ -1,4 +1,4 @@
-"""Bounded GEBCO 2026 OPeNDAP extraction and reproducible ENU terrain artifacts."""
+"""Bounded GEBCO 2026 extraction and reproducible ENU terrain artifacts."""
 import argparse
 import hashlib
 import json
@@ -17,7 +17,7 @@ from pyproj import CRS, Transformer
 from scipy.interpolate import RegularGridInterpolator
 
 SOURCE = 'https://dap.ceda.ac.uk/thredds/dodsC/bodc/gebco/global/gebco_2026/ice_surface_elevation/netcdf/GEBCO_2026.nc'
-DOI = '10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa'
+from .gebco_global import DOI, local_windows
 from .engine_identity import revision
 POSIM = revision()
 VERSION = 8
@@ -185,12 +185,23 @@ def gebco_grid(lon,lat,out):
         windows=[(c,86399),(0,d)]
     else:windows=[(max(0,math.floor((lon.min()+180)*240-.5)-1),min(86399,math.ceil((lon.max()+180)*240-.5)+1))]
     if sum((b-a+1)*(d-c+1) for c,d in windows)>50000:raise ValueError('source_subset_too_large')
+    from .terrain_sources import cache_root
+    local=local_windows(cache_root(),a,b,windows)
     records=[];grids=[];axes=[];raws=[]
     for i,(c,d) in enumerate(windows):
         query=f'elevation[{a}:1:{b}][{c}:1:{d}]';requested=SOURCE+'.ascii?'+urllib.parse.quote(query,safe=':')
-        raw,slat,slon,source,url=gebco_source(requested,(a,b,c,d))
-        name='source.ascii' if not seam else f'source-{i}.ascii';(out/name).write_bytes(raw)
-        records.append(dict(url=url,requested_url=requested,file=name,sha256=hashlib.sha256(raw).hexdigest()))
+        stem=f'source-{i}' if seam else 'source'
+        if local:
+            slat,slon,source,origins=local[i]
+            name=stem+'.npz'
+            np.savez(out/name,lat=slat,lon=slon,elevation=source)
+            raw=(out/name).read_bytes()
+            record=dict(url='https://doi.org/'+DOI,origins=origins,window=[a,b,c,d])
+        else:
+            raw,slat,slon,source,url=gebco_source(requested,(a,b,c,d))
+            name=stem+'.ascii';(out/name).write_bytes(raw)
+            record=dict(url=url)
+        records.append(dict(record,requested_url=requested,file=name,sha256=hashlib.sha256(raw).hexdigest()))
         grids.append(source);axes.append(slon+(360 if seam and i else 0));raws.append(raw)
     slon=np.concatenate(axes);source=np.concatenate(grids,axis=1)
     queries=np.where(lon<0,lon+360,lon) if seam else lon
@@ -232,7 +243,8 @@ def build(spec, out, *, engine_world=True, validate_sdf=True, numeric_only=False
         url=subsets[0]['url'] if len(subsets)==1 else None
         requested_url=subsets[0]['requested_url'] if len(subsets)==1 else None
         raw=raws[0] if len(raws)==1 else None
-        baseline_status.update(covering_subset_reused=any(s['url']!=s['requested_url'] for s in subsets),subsets=subsets,date_line_joined=len(subsets)>1)
+        if 'origins' in subsets[0]:baseline_status['source_url']=subsets[0]['url']
+        baseline_status.update(covering_subset_reused=any('origins' not in s and s['url']!=s['requested_url'] for s in subsets),subsets=subsets,date_line_joined=len(subsets)>1)
     except Exception as error:
         if spec['source_policy']=='gebco':raise
         from .terrain_sources import error_reason
@@ -281,7 +293,7 @@ def build(spec, out, *, engine_world=True, validate_sdf=True, numeric_only=False
     if detail['status']=='applied':active.append('OSM coastline')
     if land_texture:active.append('Sentinel-2 RGB')
 
-    meta={'schema':VERSION,'source':' + '.join(active),'source_policy':spec['source_policy'],'source_config':config_fingerprint(spec),'source_counts':counts,'providers':providers,'baseline_status':baseline_status,'selection_policy':'Cesium permitted MSL export first; remaining valid seabed by native spacing; GEBCO gaps; Copernicus GLO30 land','coastal_regridded_vertices':int((provider==1).sum()),'coastal_support_limit_m':1500,'source_ids':{'0':'GEBCO_2026','1':'GEBCO_2026 marine interpolation guided by Copernicus ocean mask','2':'Copernicus_GLO30',**{str(k):v for k,v in SOURCE_IDS.items()}},'baseline_source':'GEBCO_2026','source_url':SOURCE,'subset_url':url,'doi':DOI,
+    meta={'schema':VERSION,'source':' + '.join(active),'source_policy':spec['source_policy'],'source_config':config_fingerprint(spec),'source_counts':counts,'providers':providers,'baseline_status':baseline_status,'selection_policy':'Cesium permitted MSL export first; remaining valid seabed by native spacing; GEBCO gaps; Copernicus GLO30 land','coastal_regridded_vertices':int((provider==1).sum()),'coastal_support_limit_m':1500,'source_ids':{'0':'GEBCO_2026','1':'GEBCO_2026 marine interpolation guided by Copernicus ocean mask','2':'Copernicus_GLO30',**{str(k):v for k,v in SOURCE_IDS.items()}},'baseline_source':'GEBCO_2026','source_url':baseline_status.get('source_url',SOURCE),'subset_url':url,'doi':DOI,
         'requested_subset_url':requested_url,'attribution':'GEBCO Bathymetric Compilation Group 2026 (2026). The GEBCO_2026 Grid.',
         'source_sha256':hashlib.sha256(raw).hexdigest() if raw is not None else None,'posim_commit':POSIM,'spec':spec,
         'projection_wkt':local.to_wkt(),'axes':'x east, y north, z up; metres','sea_level_m':0,

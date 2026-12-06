@@ -59,6 +59,16 @@ build({"latitude": 35.09, "longitude": 129.055,
 
 GEBCO 부분 자료는 SQLite 메타데이터 색인으로 찾습니다. 파일 크기와 수정 시각으로 변경된 메타데이터를 확인하며, 선택한 자료에는 출처 URL·원본 SHA-256·좌표축 검사를 그대로 적용합니다. 파생 색인을 사용할 수 없으면 다시 만들거나 기존 검증 절차로 검색합니다. 색인에는 수치 고도나 자료 승인 여부를 저장하지 않습니다.
 
+### GEBCO 2026 전 세계 자료 사용
+
+CEDA 장애에 대비해 검증한 [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) 빙상 표면 기준 NetCDF 자료 8개로 로컬 표고 데이터베이스를 만들 수 있습니다. 각 구역의 범위는 90° × 90°입니다. 신뢰할 수 있는 수집 명세를 원본과 함께 보관합니다. 생성할 때 원본과 기존 데이터베이스 외에 약 8 GB의 여유 공간이 필요합니다.
+
+```sh
+python -m posim_terrain.gebco_global "$VALIDATED" "$ASSETS/providers/gebco-global-2026"
+```
+
+`VALIDATED`에는 구역별 파일과 `manifest.json`을 둡니다. [생성 도구](src/posim_terrain/gebco_global.py)는 판본, 격자 중심, 구역 경계, 파일명, 표고, 좌표축과 원본 해시를 확인한 뒤 `elevation.sqlite`를 교체합니다. `ASSETS`에는 지형 작업자가 실제 사용하는 자료 경로를 지정합니다. 요청마다 읽는 블록을 검증하며 하나라도 누락되거나 손상되면 해당 요청 전체에 기존 부분 자료 캐시와 다운로드 절차를 사용합니다. 다른 공급자의 자료는 인터넷 연결이 필요할 수 있습니다. 여기서 GEBCO는 시뮬레이션용이며 실제 항해에 사용하면 안 됩니다.
+
 ## 출력과 구조
 
 | 경로 | 내용 |
