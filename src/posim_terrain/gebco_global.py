@@ -12,16 +12,35 @@ import numpy as np
 
 DOI = '10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa'
 PRODUCT = 'GEBCO_2026, ice surface elevation and type identifier'
-TILE = 90
-TILES = {(south, west) for south in (-90, 0) for west in (-180, -90, 0, 90)}
+TILE = 30
+TILES = {(s, w) for s in range(-90, 90, TILE) for w in range(-180, 180, TILE)}
 PIXELS = 240
 
 
+def _covers_world(tiles):
+    remaining = TILES.copy()
+    for tile in tiles:
+        y, x = tile['south'], tile['west']
+        side = tile['north'] - y
+        if (type(y) is not int or type(x) is not int or type(side) is not int
+                or side not in (TILE, 90) or y % side or x % side or tile['east'] != x + side):
+            return False
+        for s in range(y, y + side, TILE):
+            for w in range(x, x + side, TILE):
+                if (s, w) not in remaining:
+                    return False
+                remaining.remove((s, w))
+    return not remaining
+
+
+def _filename(south, west, side):
+    y, x = south // side * side, west // side * side
+    return f'gebco_2026_n{y+side:.1f}_s{y:.1f}_w{x:.1f}_e{x+side:.1f}.nc'
+
+
 def _check_origin(origin, south, west):
-    south = south // TILE * TILE
-    west = west // TILE * TILE
-    name = f'gebco_2026_n{south+TILE:.1f}_s{south:.1f}_w{west:.1f}_e{west+TILE:.1f}.nc'
-    if (origin['product'] != PRODUCT or origin['doi'] != DOI or origin['file'] != name
+    if (origin['product'] != PRODUCT or origin['doi'] != DOI
+            or origin['file'] not in (_filename(south, west, TILE), _filename(south, west, 90))
             or not origin['source'].startswith('https://download.gebco.net/api/queue/download/GEBCO_')
             or not re.fullmatch('[0-9a-f]{64}', origin['sha256'])
             or not re.fullmatch('[0-9a-f]{64}', origin['archive_sha256'])):
@@ -36,9 +55,10 @@ def _write_tile(db, folder, tile):
     from netCDF4 import Dataset
 
     south, west = int(tile['south']), int(tile['west'])
-    size = TILE * PIXELS
+    side = tile['north'] - south
+    size = side * PIXELS
     info = tile['files']['elevation']
-    if (tile['north'] != south + TILE or tile['east'] != west + TILE
+    if (info['file'] != _filename(south, west, side)
             or info['variable'] != 'elevation' or info['dtype'] != 'int16' or info['cells'] != size**2):
         raise ValueError('invalid_gebco_tile')
     origin = dict(product=PRODUCT, doi=DOI, source=tile['source'], archive_sha256=tile['archive_sha256'],
@@ -89,7 +109,7 @@ def build_index(folder, destination):
     if (manifest['product'] != PRODUCT or manifest['doi'] != DOI
             or manifest['rows'] != 43200 or manifest['columns'] != 86400
             or manifest['interval_arcsec'] != 15 or manifest['registration'] != 'pixel-centre'
-            or len(tiles) != len(TILES) or {(t['south'], t['west']) for t in tiles} != TILES):
+            or not _covers_world(tiles)):
         raise ValueError('invalid_global_gebco_manifest')
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
@@ -146,7 +166,7 @@ def local_windows(root, a, b, windows):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('validated', type=Path, help='Directory with manifest.json and eight elevation NetCDF tiles')
+    parser.add_argument('validated', type=Path, help='Directory with manifest.json and global elevation NetCDF tiles')
     parser.add_argument('destination', type=Path, help='Target providers/gebco-global-2026 directory')
     args = parser.parse_args()
     build_index(args.validated, args.destination)

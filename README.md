@@ -61,7 +61,7 @@ GEBCO subset lookup uses a SQLite metadata index. File size and modification tim
 
 ### Local GEBCO 2026 coverage
 
-For operation during a CEDA outage, build an optional elevation database from eight verified 90° × 90° [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) ice surface NetCDF tiles. Use a trusted acquisition manifest and keep it with the original files. The builder needs about 8 GB of free space in addition to the originals and any existing database.
+For operation during a CEDA outage, build an optional elevation database from verified 90° × 90° [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) ice surface NetCDF tiles. For interrupted transfers, replace any 90° tile with nine 30° × 30° tiles. The builder rejects gaps and overlaps. Use a trusted acquisition manifest and keep it with the original files. The builder needs about 8 GB of free space in addition to the originals and any existing database.
 
 ```sh
 python -m posim_terrain.gebco_global "$VALIDATED" "$ASSETS/providers/gebco-global-2026"
