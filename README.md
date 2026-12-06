@@ -59,6 +59,16 @@ build({"latitude": 35.09, "longitude": 129.055,
 
 GEBCO subset lookup uses a SQLite metadata index. File size and modification time identify changed sidecars; selected subsets retain the source URL, raw SHA-256 and coordinate-axis checks. The derived index can be rebuilt or replaced by the verified scan when unavailable. It stores no elevation samples or data approvals.
 
+### Local GEBCO 2026 coverage
+
+For operation during a CEDA outage, build an optional elevation database from eight verified 90° × 90° [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) ice surface NetCDF tiles. Use a trusted acquisition manifest and keep it with the original files. The builder needs about 8 GB of free space in addition to the originals and any existing database.
+
+```sh
+python -m posim_terrain.gebco_global "$VALIDATED" "$ASSETS/providers/gebco-global-2026"
+```
+
+`VALIDATED` contains the tiles and `manifest.json`. The [builder](src/posim_terrain/gebco_global.py) checks the release, grid registration, tile bounds, file names, elevations, axes and source hashes before replacing `elevation.sqlite`. Set `ASSETS` to the terrain worker’s active data directory. Each request checks the blocks it reads. If a block is missing or invalid, the whole request uses the usual subset cache and download path. Other providers may still require network access. GEBCO data are for simulation here and must not be used for real navigation.
+
 ## Output and structure
 
 | Path | Contents |
