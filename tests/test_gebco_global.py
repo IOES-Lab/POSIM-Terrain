@@ -139,3 +139,24 @@ class GlobalTerrainTests(unittest.TestCase):
         heights, *_ = gebco_grid(np.array([30.5/240]), np.array([10.5/240]), self.root)
         np.testing.assert_allclose(heights, [130])
         self.download.assert_not_called()
+
+    def test_global_coverage_allows_subdivisions_but_no_holes_or_overlap(self):
+        tiles = [dict(south=s, west=w, north=s+90, east=w+90)
+                 for s in (-90, 0) for w in (-180, -90, 0, 90)]
+        self.assertTrue(gebco_global._covers_world(tiles))
+        last = tiles.pop()
+        tiles.extend(dict(south=s, west=w, north=s+30, east=w+30)
+                     for s in (0, 30, 60) for w in (90, 120, 150))
+        self.assertTrue(gebco_global._covers_world(tiles))
+        self.assertFalse(gebco_global._covers_world(tiles + [last]))
+        self.assertFalse(gebco_global._covers_world(tiles[:-1]))
+        self.assertFalse(gebco_global._covers_world(tiles[:-1] + [tiles[7]]))
+        self.assertFalse(gebco_global._covers_world(tiles[:-1] + [dict(tiles[-1], east=179)]))
+
+    def test_rejects_a_misplaced_subtile_even_with_a_valid_digest(self):
+        tile = dict(product=gebco_global.PRODUCT, doi=DOI, sha256='a'*64, archive_sha256='b'*64,
+                    source='https://download.gebco.net/api/queue/download/GEBCO_test',
+                    file='gebco_2026_n30.0_s0.0_w-90.0_e-60.0.nc')
+        gebco_global._check_origin(tile, 29, -61)
+        with self.assertRaisesRegex(ValueError, 'invalid_gebco_origin'):
+            gebco_global._check_origin(tile, 29, -60)

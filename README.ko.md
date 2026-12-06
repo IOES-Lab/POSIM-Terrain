@@ -61,7 +61,7 @@ GEBCO 부분 자료는 SQLite 메타데이터 색인으로 찾습니다. 파일 
 
 ### GEBCO 2026 전 세계 자료 사용
 
-CEDA 장애에 대비해 검증한 [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) 빙상 표면 기준 NetCDF 자료 8개로 로컬 표고 데이터베이스를 만들 수 있습니다. 각 구역의 범위는 90° × 90°입니다. 신뢰할 수 있는 수집 명세를 원본과 함께 보관합니다. 생성할 때 원본과 기존 데이터베이스 외에 약 8 GB의 여유 공간이 필요합니다.
+CEDA 장애에 대비해 검증한 [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) 빙상 표면 기준 NetCDF 자료로 로컬 표고 데이터베이스를 만들 수 있습니다. 90° × 90° 구역을 사용하며 전송이 끊기는 구역은 30° × 30° 파일 9개로 나눠 받을 수 있습니다. 구역의 누락이나 중복이 있으면 생성을 중단합니다. 신뢰할 수 있는 수집 명세를 원본과 함께 보관합니다. 생성할 때 원본과 기존 데이터베이스 외에 약 8 GB의 여유 공간이 필요합니다.
 
 ```sh
 python -m posim_terrain.gebco_global "$VALIDATED" "$ASSETS/providers/gebco-global-2026"
